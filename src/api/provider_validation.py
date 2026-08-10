@@ -234,6 +234,28 @@ async def test_embedding(
 
 
 # OpenAI validation functions
+
+def _openai_base_url() -> str:
+    """Return the OpenAI-compatible base URL for validation calls.
+
+    Defaults to the official OpenAI API. Honors OPENAI_BASE_URL so
+    self-hosted OpenAI-compatible gateways (e.g. LiteLLM) work.
+    """
+    import os
+    return os.environ.get("OPENAI_BASE_URL", "https://api.openai.com").rstrip("/")
+
+
+def _openai_endpoint(path: str) -> str:
+    """Build an endpoint URL under the configured OpenAI-compatible base.
+
+    Normalizes whether the base URL already ends with /v1.
+    """
+    base = _openai_base_url()
+    if not base.endswith("/v1"):
+        base = f"{base}/v1"
+    return f"{base}/{path.lstrip('/')}"
+
+
 async def _test_openai_lightweight_health(api_key: str) -> None:
     """Test OpenAI API key validity with lightweight check.
     
@@ -249,7 +271,7 @@ async def _test_openai_lightweight_health(api_key: str) -> None:
         async with httpx.AsyncClient() as client:
             # Use /v1/models endpoint which validates the key without consuming credits
             response = await client.get(
-                "https://api.openai.com/v1/models",
+                _openai_endpoint("models"),
                 headers=headers,
                 timeout=10.0,  # Short timeout for lightweight check
             )
@@ -308,7 +330,7 @@ async def _test_openai_completion_with_tools(api_key: str, llm_model: str) -> No
             # Try with max_tokens first
             payload = {**base_payload, "max_tokens": 50}
             response = await client.post(
-                "https://api.openai.com/v1/chat/completions",
+                _openai_endpoint("chat/completions"),
                 headers=headers,
                 json=payload,
                 timeout=30.0,
@@ -319,7 +341,7 @@ async def _test_openai_completion_with_tools(api_key: str, llm_model: str) -> No
                 logger.warning("[API] max_tokens parameter failed, trying max_completion_tokens instead")
                 payload = {**base_payload, "max_completion_tokens": 50}
                 response = await client.post(
-                    "https://api.openai.com/v1/chat/completions",
+                    _openai_endpoint("chat/completions"),
                     headers=headers,
                     json=payload,
                     timeout=30.0,
@@ -355,7 +377,7 @@ async def _test_openai_embedding(api_key: str, embedding_model: str) -> None:
 
         async with httpx.AsyncClient() as client:
             response = await client.post(
-                "https://api.openai.com/v1/embeddings",
+                _openai_endpoint("embeddings"),
                 headers=headers,
                 json=payload,
                 timeout=30.0,
